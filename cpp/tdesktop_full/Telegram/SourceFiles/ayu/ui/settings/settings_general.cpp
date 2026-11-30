@@ -9,6 +9,8 @@
 #include "lang_auto.h"
 #include "ayu/ayu_power.h"
 #include "ayu/ayu_settings.h"
+#include "ayu/ui/boxes/bot_api_box.h"
+#include "ayu/ui/components/rounded_glass_panel.h"
 #include "ayu/ui/settings/ayu_builder.h"
 #include "ayu/ui/settings/settings_ayu_utils.h"
 #include "ayu/ui/settings/settings_main.h"
@@ -21,11 +23,24 @@
 #include "styles/style_menu_icons.h"
 #include "styles/style_settings.h"
 #include "ui/boxes/single_choice_box.h"
+#include "ui/emoji_config.h"
 #include "ui/toast/toast.h"
 #include "ui/widgets/buttons.h"
+#include "ui/widgets/labels.h"
 #include "ui/wrap/vertical_layout.h"
 #include "window/window_controller.h"
 #include "window/window_session_controller.h"
+
+#include <QtCore/QTimer>
+#include <QtGui/QPixmapCache>
+
+#include <algorithm>
+
+#ifdef Q_OS_WIN
+#include "platform/win/windows_dlls.h"
+#include <windows.h>
+#include <psapi.h>
+#endif // Q_OS_WIN
 
 namespace Settings {
 
@@ -36,6 +51,8 @@ namespace {
 
 void BuildDpiBypass(SectionBuilder &builder, AyuSectionBuilder &ayu);
 void BuildPowerSavingThreshold(SectionBuilder &builder, AyuSectionBuilder &ayu);
+void BuildLocalStorageLimit(SectionBuilder &builder, AyuSectionBuilder &ayu);
+void BuildRamWarningLimit(SectionBuilder &builder, AyuSectionBuilder &ayu);
 
 void BuildTranslator(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 	builder.addSubsectionTitle(tr::lng_translate_settings_subtitle());
@@ -318,6 +335,141 @@ void BuildQoLToggles(SectionBuilder &builder, AyuSectionBuilder &ayu) {
 	ayu.addSectionDivider();
 
 	BuildPowerSavingThreshold(builder, ayu);
+	BuildLocalStorageLimit(builder, ayu);
+	BuildRamWarningLimit(builder, ayu);
+	builder.addSubsectionTitle(rpl::single(u"Bot API"_q));
+	builder.addButton({
+		.id = u"ayu/botApi"_q,
+		.title = rpl::single(u"Bot API panel"_q),
+		.st = &st::settingsButtonNoIcon,
+		.onClick = [] { Ui::ShowBotApiBox(); },
+		.keywords = { u"bot"_q, u"api"_q, u"token"_q },
+	});
+	builder.addDividerText(rpl::single(
+		u"Own bot only; token is stored in Ayu settings JSON and is not OS-encrypted."_q));
+}
+
+void BuildLocalStorageLimit(SectionBuilder &builder, AyuSectionBuilder &ayu) {
+	const auto settings = &AyuSettings::getInstance();
+	builder.addSubsectionTitle(tr::lng_local_storage_manage_title());
+	builder.addControl({
+		.factory = [](not_null<Ui::VerticalLayout*> container) {
+			return object_ptr<Ui::RpWidget>(new RoundedGlassPanel(container));
+		},
+		.id = u"ayu/localStorageGlassPanel"_q,
+		.title = tr::lng_local_storage_manage_title(),
+		.margin = style::margins(0, 0, 0, 8),
+		.keywords = { u"glass"_q, u"translucent"_q },
+	});
+	ayu.addSlider({
+		.id = u"ayu/localStorageLimit"_q,
+		.title = rpl::single(u"Disk cache limit"_q),
+		.steps = 18,
+		.current = settings->localStorageLimit(),
+		.indexToValue = [](int index) { return index; },
+		.onFinalChanged = [](int index) {
+			AyuSettings::getInstance().setLocalStorageLimit(index);
+		},
+		.formatLabel = [](int index) {
+			if (index <= 0) {
+				return tr::lng_local_storage_limit_never(tr::now);
+			}
+			const auto mb = (index < 8)
+				? int64(index + 2) * 100
+				: int64(index - 7) * 1024;
+			return (mb >= 1024)
+				? (QString::number(mb / 1024) + " GB")
+				: (QString::number(mb) + " MB");
+		},
+	});
+	builder.addSkip();
+	builder.addDividerText(tr::lng_local_storage_max_size_about());
+}
+
+void BuildRamWarningLimit(SectionBuilder &builder, AyuSectionBuilder &ayu) {
+	const auto settings = &AyuSettings::getInstance();
+	builder.addSubsectionTitle(rpl::single(u"RAM usage"_q));
+
+	builder.add([=](const WidgetContext &ctx) -> SectionBuilder::WidgetToAdd {
+		auto label = object_ptr<Ui::FlatLabel>(
+			ctx.container,
+			rpl::single(QString()),
+			st::settingsScaleLabel);
+		const auto raw = label.data();
+		auto timer = new QTimer(raw);
+		timer->setInterval(5000);
+		auto reliefRequested = std::make_shared<bool>(false);
+		auto lastReliefAt = std::make_shared<crl::time>(0);
+		const auto refresh = [=] {
+			const auto limit = settings->ramWarningLimit();
+#ifdef Q_OS_WIN
+			PROCESS_MEMORY_COUNTERS_EX counters = {};
+			if (Platform::Dlls::GetProcessMemoryInfo
+				&& Platform::Dlls::GetProcessMemoryInfo(
+					GetCurrentProcess(),
+					reinterpret_cast<PPROCESS_MEMORY_COUNTERS>(&counters),
+					sizeof(counters))) {
+				const auto mb = int64(counters.WorkingSetSize / (1024 * 1024));
+				if (limit > 0 && mb < limit * 8 / 10) {
+					*reliefRequested = false;
+				}
+				if (limit > 0 && mb >= limit) {
+					if (!*reliefRequested
+						&& (!*lastReliefAt || *lastReliefAt + 30'000 <= crl::now())) {
+						Ui::Emoji::ClearIrrelevantCache();
+						QPixmapCache::clear();
+						SetProcessWorkingSetSize(
+							GetCurrentProcess(),
+							SIZE_T(-1),
+							SIZE_T(-1));
+						*reliefRequested = true;
+						*lastReliefAt = crl::now();
+					}
+				}
+				const auto status = (limit <= 0)
+					? u"Monitoring only"_q
+					: (mb >= limit)
+					? (*reliefRequested
+						? u"Limit exceeded · relief requested"_q
+						: u"Limit exceeded"_q)
+					: (mb >= limit * 8 / 10)
+					? u"Warning"_q
+					: u"Normal"_q;
+				raw->setText(u"Process working set: %1 MB · %2"_q.arg(mb).arg(status));
+			} else {
+				raw->setText(u"Process working set: Unavailable"_q);
+			}
+#else
+			raw->setText(u"Process working set: Unavailable"_q);
+#endif // Q_OS_WIN
+		};
+		QObject::connect(timer, &QTimer::timeout, raw, refresh);
+		timer->start();
+		refresh();
+		return {
+			.widget = std::move(label),
+			.margin = QMargins(0, 0, 0, 8),
+		};
+	});
+
+	ayu.addSlider({
+		.id = u"ayu/ramWarningLimit"_q,
+		.title = rpl::single(u"RAM warning limit"_q),
+		.steps = 65,
+		.current = std::clamp(settings->ramWarningLimit() / 256, 0, 64),
+		.indexToValue = [](int index) { return index * 256; },
+		.onFinalChanged = [](int value) {
+			AyuSettings::getInstance().setRamWarningLimit(value);
+		},
+		.formatLabel = [](int value) {
+			return (value <= 0)
+				? u"Warnings off"_q
+				: QString::number(value) + u" MB"_q;
+		},
+	});
+	builder.addSkip();
+	builder.addDividerText(rpl::single(
+		u"Warning only. This does not limit or cap RAM usage."_q));
 }
 
 void BuildDpiBypass(SectionBuilder &builder, AyuSectionBuilder &ayu) {

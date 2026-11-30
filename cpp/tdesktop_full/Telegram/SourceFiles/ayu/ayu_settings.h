@@ -14,6 +14,7 @@
 
 #include <map>
 #include <unordered_set>
+#include <vector>
 
 
 namespace Main {
@@ -401,7 +402,13 @@ public:
 	// проверка - Ayu::Power::ShouldEnable (мост в Rust, ayu/ayu_power.h).
 	[[nodiscard]] int powerSavingLowPowerThreshold() const { return _powerSavingLowPowerThreshold.current(); }
 	[[nodiscard]] rpl::producer<int> powerSavingLowPowerThresholdValue() const { return _powerSavingLowPowerThreshold.value(); }
+	[[nodiscard]] int localStorageLimit() const { return _localStorageLimit.current(); }
+	[[nodiscard]] int ramWarningLimit() const { return _ramWarningLimit.current(); }
+	[[nodiscard]] const QString &botApiToken() const { return _botApiToken.current(); }
+	[[nodiscard]] const std::vector<qint64> &botApiAllowedChatIds() const { return _botApiAllowedChatIds; }
 
+	void setBotApiToken(const QString &val);
+	void setBotApiAllowedChatIds(std::vector<qint64> ids);
 	void setSaveDeletedMessages(bool val);
 	void setSaveMessagesHistory(bool val);
 	void setSaveForBots(bool val);
@@ -517,6 +524,8 @@ public:
 		const QString &domain);
 
 	void setPowerSavingLowPowerThreshold(int val);
+	void setLocalStorageLimit(int val);
+	void setRamWarningLimit(int val);
 
 	[[nodiscard]] rpl::producer<bool> useGlobalGhostModeValue() const { return _useGlobalGhostMode.value(); }
 	[[nodiscard]] rpl::producer<bool> useGlobalGhostModeChanges() const { return _useGlobalGhostMode.changes(); }
@@ -812,6 +821,13 @@ private:
 
 	// 0 значит "никогда" (как в бете), 1..100 - процент заряда.
 	rpl::variable<int> _powerSavingLowPowerThreshold = 0;
+	// 0 значит "никогда", 1..17 - ступень общего лимита локального кэша.
+	rpl::variable<int> _localStorageLimit = 0;
+	// RAM warning threshold in MB; 0 disables warnings.
+	rpl::variable<int> _ramWarningLimit = 2048;
+	// Stored in the existing Ayu settings JSON; this is not OS-encrypted storage.
+	rpl::variable<QString> _botApiToken;
+	std::vector<qint64> _botApiAllowedChatIds;
 
 	rpl::variable<bool> _useGlobalGhostMode = true;
 	std::map<uint64, std::unique_ptr<GhostModeAccountSettings>> _ghostAccounts;

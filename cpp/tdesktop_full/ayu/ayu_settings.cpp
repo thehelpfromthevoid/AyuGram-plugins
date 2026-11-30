@@ -6,6 +6,7 @@
 // Copyright @Radolyn, 2026
 #include "ayu/ayu_settings.h"
 
+#include "settings/sections/settings_local_storage.h"
 #include "lang_auto.h"
 #include "tray.h"
 #include "ayu/ayu_ui_settings.h"
@@ -526,6 +527,8 @@ void AyuSettings::validate() {
 	validateRange(_dpiStealthWssPort, 0, 65535, defaults._dpiStealthWssPort);
 	// Автопорог батареи: 0 значит "никогда", 1..100 - процент заряда.
 	validateRange(_powerSavingLowPowerThreshold, 0, 100, defaults._powerSavingLowPowerThreshold);
+	validateRange(_localStorageLimit, 0, 17, defaults._localStorageLimit);
+	validateRange(_ramWarningLimit, 0, 16384, defaults._ramWarningLimit);
 
 	const auto embeddedType = _messageShotSettings._embeddedThemeType.current();
 	auto embeddedTypeValid = (embeddedType == -1) || (embeddedType >= 0 && embeddedType <= 3); // from Window::Theme::EmbeddedType::DayBlue to Window::Theme::EmbeddedType::NightGreen
@@ -1093,6 +1096,35 @@ void AyuSettings::setPowerSavingLowPowerThreshold(int val) {
 	save();
 }
 
+void AyuSettings::setLocalStorageLimit(int val) {
+	if (val < 0 || val > 17) return;
+	if (_localStorageLimit.current() == val) return;
+	_localStorageLimit = val;
+	Settings::ApplyAyuLocalStorageLimit(val);
+	save();
+}
+
+void AyuSettings::setRamWarningLimit(int val) {
+	if (val < 0 || val > 16384) return;
+	if (_ramWarningLimit.current() == val) return;
+	_ramWarningLimit = val;
+	save();
+}
+
+void AyuSettings::setBotApiToken(const QString &val) {
+	if (_botApiToken.current() == val) return;
+	_botApiToken = val;
+	save();
+}
+
+void AyuSettings::setBotApiAllowedChatIds(std::vector<qint64> ids) {
+	std::sort(ids.begin(), ids.end());
+	ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+	if (_botApiAllowedChatIds == ids) return;
+	_botApiAllowedChatIds = std::move(ids);
+	save();
+}
+
 void AyuSettings::setUseDpiBypass(bool val) {
 	if (_useDpiBypass.current() == val) return;
 	_useDpiBypass = val;
@@ -1287,6 +1319,10 @@ void to_json(nlohmann::json &j, const AyuSettings &s) {
 		{"simpleQuotesAndReplies", s._simpleQuotesAndReplies.current()},
 		{"hideFastShare", s._hideFastShare.current()},
 		{"powerSavingLowPowerThreshold", s._powerSavingLowPowerThreshold.current()},
+		{"localStorageLimit", s._localStorageLimit.current()},
+		{"ramWarningLimit", s._ramWarningLimit.current()},
+		{"botApiToken", s._botApiToken.current()},
+		{"botApiAllowedChatIds", s._botApiAllowedChatIds},
 		{"replaceBottomInfoWithIcons", s._replaceBottomInfoWithIcons.current()},
 		{"deletedMark", s._deletedMark.current()},
 		{"editedMark", s._editedMark.current()},
@@ -1408,6 +1444,10 @@ void from_json(const nlohmann::json &j, AyuSettings &s) {
 	s._simpleQuotesAndReplies = j.value("simpleQuotesAndReplies", defaults._simpleQuotesAndReplies.current());
 	s._hideFastShare = j.value("hideFastShare", defaults._hideFastShare.current());
 	s._powerSavingLowPowerThreshold = j.value("powerSavingLowPowerThreshold", defaults._powerSavingLowPowerThreshold.current());
+	s._localStorageLimit = j.value("localStorageLimit", defaults._localStorageLimit.current());
+	s._ramWarningLimit = j.value("ramWarningLimit", defaults._ramWarningLimit.current());
+	s._botApiToken = j.value("botApiToken", defaults._botApiToken.current());
+	s._botApiAllowedChatIds = j.value("botApiAllowedChatIds", defaults._botApiAllowedChatIds);
 	s._replaceBottomInfoWithIcons = j.value("replaceBottomInfoWithIcons", defaults._replaceBottomInfoWithIcons.current());
 	s._deletedMark = j.value("deletedMark", defaults._deletedMark.current());
 	s._editedMark = j.value("editedMark", defaults._editedMark.current());

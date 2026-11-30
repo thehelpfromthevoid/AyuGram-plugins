@@ -201,7 +201,9 @@ set(ayugram_files
         ayu/ui/boxes/donate_qr_box.h
         ayu/ui/boxes/donate_info_box.cpp
         ayu/ui/boxes/donate_info_box.h
-ayu/ui/boxes/plugin_info_box.cpp
+        ayu/ui/boxes/bot_api_box.cpp
+        ayu/ui/boxes/bot_api_box.h
+        ayu/ui/boxes/plugin_info_box.cpp
         ayu/ui/boxes/plugin_info_box.h
         ayu/ui/boxes/plugin_settings_box.cpp
         ayu/ui/boxes/plugin_settings_box.h
@@ -215,6 +217,10 @@ ayu/ui/boxes/plugin_info_box.cpp
         ayu/ui/components/message_preview.h
         ayu/ui/components/saved_music.cpp
         ayu/ui/components/saved_music.h
+        ayu/ui/components/glass_effect.cpp
+        ayu/ui/components/glass_effect.h
+        ayu/ui/components/rounded_glass_panel.cpp
+        ayu/ui/components/rounded_glass_panel.h
         ayu/libs/json.hpp
         ayu/libs/json_ext.hpp
         ayu/libs/sqlite/sqlite3.c
@@ -255,6 +261,10 @@ ayu/ui/boxes/plugin_info_box.cpp
         ayu/features/filters/filters_controller.h
         ayu/features/filters/filters_cache_controller.cpp
         ayu/features/filters/filters_cache_controller.h
+        ayu/features/bot_api/bot_api_client.cpp
+        ayu/features/bot_api/bot_api_client.h
+        ayu/features/bot_api/bot_api_dashboard.cpp
+        ayu/features/bot_api/bot_api_dashboard.h
         ayu/features/filters/filters_utils.cpp
         ayu/features/filters/filters_utils.h
         ayu/data/messages_storage.cpp

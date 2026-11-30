@@ -10,6 +10,8 @@
 #include "ayu/libs/sqlite/sqlite_orm.h"
 #include "base/unixtime.h"
 
+#include <QtCore/QFileInfo>
+
 using namespace sqlite_orm;
 auto storage = make_storage(
 	"./tdata/ayudata.db",
@@ -238,6 +240,26 @@ void initialize() {
 			storage.pragma.synchronous(1);
 		} catch (const std::exception &ex) {
 			LOG(("Failed to switch AyuGram database to WAL: %1").arg(ex.what()));
+		}
+
+		try {
+			storage.on_open = [](sqlite3 *db) {
+				const char *pragmas[] = {"PRAGMA cache_size = -8000", "PRAGMA mmap_size = 0"};
+				for (const auto *pragma : pragmas) {
+					char *error = nullptr;
+					const auto result = sqlite3_exec(db, pragma, nullptr, nullptr, &error);
+					if (result != SQLITE_OK) {
+						const auto message = error ? QString::fromUtf8(error) : QString::fromUtf8(sqlite3_errmsg(db));
+						LOG(("Failed to apply AyuGram database setting %1, error code %2: %3")
+							.arg(QString::fromLatin1(pragma))
+							.arg(result)
+							.arg(message));
+					}
+					sqlite3_free(error);
+				}
+			};
+		} catch (const std::exception &ex) {
+			LOG(("Failed to configure AyuGram database cache: %1").arg(ex.what()));
 		}
 
 		storage.sync_schema(true);
